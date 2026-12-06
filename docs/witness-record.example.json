@@ -1,0 +1,21 @@
+{
+  "_note": "SAMPLE DATA — not a real observation, station or key. Shape check only. Remove _note before validating.",
+  "v": "0.1",
+  "observation": {"network": "satnogs", "id": "SAMPLE-0001"},
+  "station": {"id": "SAMPLE-STATION", "grid": "KO29"},
+  "satellite": {"norad": 99999, "tle_sha256": "0000000000000000000000000000000000000000000000000000000000000001"},
+  "pass": {"start_utc": "2027-05-01T10:00:00Z", "end_utc": "2027-05-01T10:09:30Z", "clock_source": "ntp"},
+  "radio": {"center_hz": 435000000, "mode": "GMSK 9600"},
+  "artifacts": {"waterfall_sha256": "0000000000000000000000000000000000000000000000000000000000000002"},
+  "frames": {
+    "count": 42, "crc_ok": 40,
+    "list_sha256": "0000000000000000000000000000000000000000000000000000000000000003",
+    "signed_frames": {"verified": 1, "failed": 0, "alg": "lms-sha256-m24"}
+  },
+  "doppler": {"fit": "ok", "rms_hz": 35.0, "points": 120},
+  "signature": {
+    "alg": "ed25519",
+    "key_id": "0000000000000000000000000000000000000000000000000000000000000004",
+    "value": "SAMPLE-not-a-signature"
+  }
+}

@@ -1,0 +1,3 @@
+# Runtime: ML-DSA support (cryptography.hazmat.primitives.asymmetric.mldsa).
+# Tested with cryptography 51.0.0; older versions were not tested.
+cryptography>=51.0.0

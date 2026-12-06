@@ -1,0 +1,16 @@
+Signed Passes, prototype 0
+Copyright (c) 2026 Tyche Institute. Licensed under the MIT License (see LICENSE), except as stated below.
+
+Third-party material
+
+kat_rfc9858.json contains test cases A.1 and A.4 from RFC 9858, "Additional Parameter Sets for HSS/LMS Hash-Based Signatures" (S. Fluhrer, Q. Dang; IRTF, October 2025), Appendix A, https://www.rfc-editor.org/rfc/rfc9858 . The hexadecimal values are unchanged; they were joined into single strings and stored as JSON. This material is not covered by the MIT License. RFC 9858 carries the following notice:
+
+   Copyright (c) 2025 IETF Trust and the persons identified as the
+   document authors.  All rights reserved.
+
+   This document is subject to BCP 78 and the IETF Trust's Legal
+   Provisions Relating to IETF Documents
+   (https://trustee.ietf.org/license-info) in effect on the date of
+   publication of this document.  Please review these documents
+   carefully, as they describe your rights and restrictions with respect
+   to this document.

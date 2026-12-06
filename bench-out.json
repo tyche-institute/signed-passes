@@ -1,0 +1,237 @@
+{
+ "generated_utc": "2026-12-05T22:44:22Z",
+ "host": {
+  "cpu": "12th Gen Intel(R) Core(TM) i9-12900K",
+  "python": "3.12.3",
+  "platform": "Linux-6.8.0-151-generic-x86_64-with-glibc2.39",
+  "openssl": "OpenSSL 4.1.1 1 Dec 2026"
+ },
+ "pass": {
+  "frames": 60,
+  "info_bytes": 128,
+  "data_air_bytes": 8880,
+  "data_airtime_s_1200": 59.2,
+  "data_airtime_s_9600": 7.4,
+  "chain_hash_ms_host": 0.041
+ },
+ "rows": [
+  {
+   "alg": "ed25519",
+   "mode": "chain",
+   "public_key_bytes": 32,
+   "signature_bytes": 64,
+   "auth_frames": 1,
+   "auth_air_bytes": 106,
+   "overhead_pct_of_pass": 1.2,
+   "auth_airtime_s_1200": 0.71,
+   "auth_airtime_s_9600": 0.088,
+   "keygen_s_host": 0.0007,
+   "sign_pass_ms_host": 0.07,
+   "verify_pass_ms_host": 0.13,
+   "lms_verify_sha256_blocks": 0
+  },
+  {
+   "alg": "ed25519",
+   "mode": "manifest",
+   "public_key_bytes": 32,
+   "signature_bytes": 64,
+   "auth_frames": 5,
+   "auth_air_bytes": 1186,
+   "overhead_pct_of_pass": 13.4,
+   "auth_airtime_s_1200": 7.91,
+   "auth_airtime_s_9600": 0.988,
+   "keygen_s_host": 0.0007,
+   "sign_pass_ms_host": 0.06,
+   "verify_pass_ms_host": 0.13,
+   "lms_verify_sha256_blocks": 0
+  },
+  {
+   "alg": "ml-dsa-44",
+   "mode": "chain",
+   "public_key_bytes": 1312,
+   "signature_bytes": 2420,
+   "auth_frames": 10,
+   "auth_air_bytes": 2732,
+   "overhead_pct_of_pass": 30.8,
+   "auth_airtime_s_1200": 18.21,
+   "auth_airtime_s_9600": 2.277,
+   "keygen_s_host": 0.0012,
+   "sign_pass_ms_host": 0.16,
+   "verify_pass_ms_host": 0.11,
+   "lms_verify_sha256_blocks": 0
+  },
+  {
+   "alg": "ml-dsa-44",
+   "mode": "manifest",
+   "public_key_bytes": 1312,
+   "signature_bytes": 2420,
+   "auth_frames": 14,
+   "auth_air_bytes": 3812,
+   "overhead_pct_of_pass": 42.9,
+   "auth_airtime_s_1200": 25.41,
+   "auth_airtime_s_9600": 3.177,
+   "keygen_s_host": 0.0012,
+   "sign_pass_ms_host": 0.14,
+   "verify_pass_ms_host": 0.11,
+   "lms_verify_sha256_blocks": 0
+  },
+  {
+   "alg": "ml-dsa-65",
+   "mode": "chain",
+   "public_key_bytes": 1952,
+   "signature_bytes": 3309,
+   "auth_frames": 14,
+   "auth_air_bytes": 3741,
+   "overhead_pct_of_pass": 42.1,
+   "auth_airtime_s_1200": 24.94,
+   "auth_airtime_s_9600": 3.118,
+   "keygen_s_host": 0.0001,
+   "sign_pass_ms_host": 0.19,
+   "verify_pass_ms_host": 0.13,
+   "lms_verify_sha256_blocks": 0
+  },
+  {
+   "alg": "ml-dsa-65",
+   "mode": "manifest",
+   "public_key_bytes": 1952,
+   "signature_bytes": 3309,
+   "auth_frames": 18,
+   "auth_air_bytes": 4821,
+   "overhead_pct_of_pass": 54.3,
+   "auth_airtime_s_1200": 32.14,
+   "auth_airtime_s_9600": 4.018,
+   "keygen_s_host": 0.0001,
+   "sign_pass_ms_host": 0.23,
+   "verify_pass_ms_host": 0.14,
+   "lms_verify_sha256_blocks": 0
+  },
+  {
+   "alg": "lms-m24-h10-w4",
+   "mode": "chain",
+   "public_key_bytes": 48,
+   "signature_bytes": 1500,
+   "auth_frames": 7,
+   "auth_air_bytes": 1722,
+   "overhead_pct_of_pass": 19.4,
+   "auth_airtime_s_1200": 11.48,
+   "auth_airtime_s_9600": 1.435,
+   "keygen_s_host": 0.4085,
+   "sign_pass_ms_host": 0.85,
+   "verify_pass_ms_host": 0.55,
+   "lms_verify_sha256_blocks": 418
+  },
+  {
+   "alg": "lms-m24-h10-w4",
+   "mode": "manifest",
+   "public_key_bytes": 48,
+   "signature_bytes": 1500,
+   "auth_frames": 11,
+   "auth_air_bytes": 2802,
+   "overhead_pct_of_pass": 31.6,
+   "auth_airtime_s_1200": 18.68,
+   "auth_airtime_s_9600": 2.335,
+   "keygen_s_host": 0.4085,
+   "sign_pass_ms_host": 0.91,
+   "verify_pass_ms_host": 0.35,
+   "lms_verify_sha256_blocks": 478
+  },
+  {
+   "alg": "lms-m24-h10-w8",
+   "mode": "chain",
+   "public_key_bytes": 48,
+   "signature_bytes": 900,
+   "auth_frames": 4,
+   "auth_air_bytes": 1032,
+   "overhead_pct_of_pass": 11.6,
+   "auth_airtime_s_1200": 6.88,
+   "auth_airtime_s_9600": 0.86,
+   "keygen_s_host": 3.3343,
+   "sign_pass_ms_host": 2.03,
+   "verify_pass_ms_host": 2.08,
+   "lms_verify_sha256_blocks": 3604
+  },
+  {
+   "alg": "lms-m24-h10-w8",
+   "mode": "manifest",
+   "public_key_bytes": 48,
+   "signature_bytes": 900,
+   "auth_frames": 8,
+   "auth_air_bytes": 2112,
+   "overhead_pct_of_pass": 23.8,
+   "auth_airtime_s_1200": 14.08,
+   "auth_airtime_s_9600": 1.76,
+   "keygen_s_host": 3.3343,
+   "sign_pass_ms_host": 2.91,
+   "verify_pass_ms_host": 2.53,
+   "lms_verify_sha256_blocks": 4114
+  },
+  {
+   "alg": "hybrid ed25519+lms-m24-h10-w4",
+   "mode": "chain",
+   "public_key_bytes": 80,
+   "signature_bytes": 1564,
+   "auth_frames": 7,
+   "auth_air_bytes": 1786,
+   "overhead_pct_of_pass": 20.1,
+   "auth_airtime_s_1200": 11.91,
+   "auth_airtime_s_9600": 1.488,
+   "keygen_s_host": 0.4141,
+   "sign_pass_ms_host": 0.65,
+   "verify_pass_ms_host": 0.39,
+   "lms_verify_sha256_blocks": 433
+  },
+  {
+   "alg": "hybrid ed25519+lms-m24-h10-w4",
+   "mode": "manifest",
+   "public_key_bytes": 80,
+   "signature_bytes": 1564,
+   "auth_frames": 11,
+   "auth_air_bytes": 2866,
+   "overhead_pct_of_pass": 32.3,
+   "auth_airtime_s_1200": 19.11,
+   "auth_airtime_s_9600": 2.388,
+   "keygen_s_host": 0.4141,
+   "sign_pass_ms_host": 0.65,
+   "verify_pass_ms_host": 0.39,
+   "lms_verify_sha256_blocks": 433
+  }
+ ],
+ "lms_sizes_rfc9858": {
+  "M24_H5_W4": {
+   "lms_public_key": 48,
+   "lms_signature": 1380,
+   "hss_public_key": 52,
+   "hss_signature": 1384
+  },
+  "M24_H10_W4": {
+   "lms_public_key": 48,
+   "lms_signature": 1500,
+   "hss_public_key": 52,
+   "hss_signature": 1504
+  },
+  "M24_H15_W4": {
+   "lms_public_key": 48,
+   "lms_signature": 1620,
+   "hss_public_key": 52,
+   "hss_signature": 1624
+  },
+  "M24_H20_W4": {
+   "lms_public_key": 48,
+   "lms_signature": 1740,
+   "hss_public_key": 52,
+   "hss_signature": 1744
+  },
+  "M24_H10_W8": {
+   "lms_public_key": 48,
+   "lms_signature": 900,
+   "hss_public_key": 52,
+   "hss_signature": 904
+  },
+  "M32_H10_W4": {
+   "lms_public_key": 56,
+   "lms_signature": 2508,
+   "hss_public_key": 60,
+   "hss_signature": 2512
+  }
+ }
+}
