@@ -1,0 +1,2 @@
+# The witness tool checks this file byte for byte (SHA-256): never convert its line endings.
+docs/witness-record.schema.json -text

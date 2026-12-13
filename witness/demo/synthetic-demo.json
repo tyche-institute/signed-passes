@@ -1,0 +1,40 @@
+{
+  "v": "0.1",
+  "observation": {
+    "network": "satnogs",
+    "id": "0"
+  },
+  "station": {
+    "id": "0",
+    "grid": "JJ00"
+  },
+  "satellite": {
+    "norad": 58023,
+    "tle_sha256": "e6086bdb26b45c683bcf1824bdfef4931a4901cedbe6ad8bd5a69117410ba3bf"
+  },
+  "pass": {
+    "start_utc": "2026-11-18T12:00:00Z",
+    "end_utc": "2026-11-18T12:11:00Z",
+    "clock_source": "unknown"
+  },
+  "radio": {
+    "center_hz": 137740000,
+    "mode": "GFSK 38400"
+  },
+  "artifacts": {
+    "waterfall_sha256": "ae0065a7ea9f01c849c9c2960fea737411a752a22a2c9577079e0142a0a8502b"
+  },
+  "frames": {
+    "count": 0,
+    "crc_ok": 0,
+    "list_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "doppler": {
+    "fit": "not_done"
+  },
+  "signature": {
+    "alg": "ed25519",
+    "key_id": "2df0db1d12602a75f2fe52e34b4decf3eab5a6a63723ebf1ad63f57e694ecc28",
+    "value": "XdxiHN5K_YV3S_wDYU5_SL8U6mn4M0iP9fVIzJAQPhsO8UGvCOmGBBggXdsjjPWc1Jjnmqu8F26bS7EUQMFyDA"
+  }
+}
