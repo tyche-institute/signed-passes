@@ -29,7 +29,7 @@ The code has not had an outside review.
 - Unsigned frames are not rejected. The library never drops or blocks a frame. It only reports what it could check.
 - There is no key registry and no service. The person who runs the check supplies the public keys.
 - Tyche Institute keeps no keys and transmits nothing.
-- It is a Python library with tests and a benchmark. There is no command-line tool and no station software plugin yet.
+- It is a Python library with tests and a benchmark, and a command-line witness tool for station owners in `witness/`. There is no station software plugin yet.
 
 ## Signature options
 
@@ -64,8 +64,8 @@ python3 -m pip install -r requirements.txt pytest jsonschema
 python3 -I -B -m pytest -q -p no:cacheprovider
 ```
 
-Expected result: `40 passed`.
-1 test needs `jsonschema`; without it, that test is skipped.
+Expected result: `244 passed`: 40 tests of the prototype and 204 of the witness tool (`witness/test_witness.py`).
+8 tests need `jsonschema`; without it, they are skipped: `236 passed, 8 skipped`.
 
 The tests cover: the CRC-16/X.25 (cyclic redundancy check) check value; AX.25 address encoding;
 every algorithm in both modes; altered, injected and reordered frames;
@@ -74,7 +74,7 @@ a lost signature frame; a stray signature fragment with an out-of-range index; a
 2 stations that together cover a pass; repeated reception of the same frames;
 LMS one-time keys that are never reused; LMS state record checks;
 2 RFC 9858 test vectors (`kat_rfc9858.json`, copied from RFC 9858 Appendix A); the hybrid needing both halves;
-and a sample witness record checked against the draft schema.
+a sample witness record checked against the draft schema; and, in `witness/test_witness.py`, the witness tool (see `witness/README.md`).
 
 The tests use a small LMS key (height 5, 32 one-time keys) to stay fast.
 The full-size LMS keys (height 10) are signed and checked only by the benchmark.
@@ -127,7 +127,8 @@ An LMS key of height 10 has 1024 one-time keys, so it can sign 1024 batches.
 `docs/witness-record.schema.json` is a draft JSON schema.
 It describes a record of one satellite pass, written and signed by the ground station owner with the owner's own key.
 `docs/witness-record.example.json` is sample data, not a real station or key; remove its `_note` field before validating.
-No tool in this repository writes or signs such records yet.
+
+Witness tool 0.1 is in `witness/`: it makes a key, builds a record of one observation from SatNOGS (Satellite Networked Open Ground Station) observation metadata and the station's files, signs it, and checks a record offline. It runs beside the station software and changes nothing in it; nothing is uploaded anywhere. See `witness/README.md`.
 
 ## Known limits
 
@@ -155,14 +156,15 @@ The plans below depend on funding. None of this exists yet.
 - A frame-format specification: signed bytes, signing time, salted 24-byte digests, repeated signature frames, one fingerprint format.
 - The two-level LMS key, with its lower level only in memory.
 - The signing time of the satellite in the signed data, so that the verifier can report "fresh", "stale" or "time not checked".
-- A witness tool that runs beside SatNOGS (Satellite Networked Open Ground Station) station software and signs a record of each reception with the owner's own key.
+- The witness tool after version 0.1: taking decoded frames from a packet-radio modem over KISS (the simple protocol between a computer and a terminal node controller, or TNC) or over the network (TCP or UDP, the Transmission Control Protocol or the User Datagram Protocol), and running unattended beside both versions of the SatNOGS client in use, 1.x and 2.x.
 - Ground-to-ground tests on air by a licensed radio amateur, on the 2 m and 70 cm bands, at 1200 and 9600 bit/s.
 - Sign and check times measured on a Raspberry Pi.
 
 ## Licence
 
-Everything in this repository is under the MIT License (named after the Massachusetts Institute of Technology), see `LICENSE`, except one file.
+Everything in this repository is under the MIT License (named after the Massachusetts Institute of Technology), see `LICENSE`, except 2 files.
 `kat_rfc9858.json` holds test cases A.1 and A.4 copied from RFC 9858 Appendix A (Copyright (c) 2025 IETF Trust and the persons identified as the document authors).
-They are not under the MIT License; their notice is in `NOTICE`.
+`witness/demo/synthetic-observation.json` is adapted from SatNOGS Network data, distributed under the Creative Commons Attribution-ShareAlike licence; it is under the Creative Commons Attribution-ShareAlike 4.0 International licence (CC BY-SA 4.0).
+Neither file is under the MIT License; their notices are in `NOTICE`.
 
 Tyche Institute is a non-profit research association in Tallinn, Estonia: https://tyche.institute/

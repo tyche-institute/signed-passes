@@ -1,0 +1,5 @@
+# Never commit a station owner's private key (witness tool)
+*.key
+
+# The virtual environment the READMEs create in the repository root
+.venv/

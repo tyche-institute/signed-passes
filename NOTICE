@@ -14,3 +14,5 @@ kat_rfc9858.json contains test cases A.1 and A.4 from RFC 9858, "Additional Para
    publication of this document.  Please review these documents
    carefully, as they describe your rights and restrictions with respect
    to this document.
+
+witness/demo/synthetic-observation.json is adapted from the metadata of a public observation of the satellite PRETTY (catalogue number 58023) in the SatNOGS Network, https://network.satnogs.org/ , a project of the Libre Space Foundation, which distributes these data under the Creative Commons Attribution-ShareAlike licence (https://network.satnogs.org/about/). Changes: the observation, station, owner and archive fields were replaced with made-up values; the pass times were replaced and the pass geometry removed. This adapted file is licensed under the Creative Commons Attribution-ShareAlike 4.0 International licence, https://creativecommons.org/licenses/by-sa/4.0/ . It is not covered by the MIT License.
