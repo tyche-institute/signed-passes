@@ -15,6 +15,20 @@ that the frames were signed with that key and were not altered on the way.
 A valid signature shows that the holder of a key signed these bytes.
 It does not show who transmitted them, or when, or whether the telemetry values are right.
 
+## Try the witness tool in 2 minutes
+
+The witness tool in `witness/` lets the owner of a SatNOGS (Satellite Networked Open Ground Station) ground station sign a record of one observation, and lets anyone check it offline.
+On Linux, with Python 3.9.2 or later and the system's own `cryptography` package. On Debian, Ubuntu and Raspberry Pi OS, install what is missing with `sudo apt install git python3-cryptography`. Nothing is installed with pip:
+
+    git clone https://github.com/tyche-institute/signed-passes
+    cd signed-passes/witness
+    python3 witness.py verify --public-key demo/demo-public-key.json \
+        --waterfall demo/synthetic-waterfall.png --metadata demo/synthetic-observation.json \
+        demo/synthetic-demo.json
+
+It prints a line that starts with `valid: ed25519 signature by key 2df0db1d12602a75...` and ends with exit code 0.
+The demonstration record is synthetic. To sign a record of your own observation, see `witness/README.md`.
+
 ## Status
 
 Prototype 0: a desk experiment.
@@ -64,8 +78,9 @@ python3 -m pip install -r requirements.txt pytest jsonschema
 python3 -I -B -m pytest -q -p no:cacheprovider
 ```
 
-Expected result: `244 passed`: 40 tests of the prototype and 204 of the witness tool (`witness/test_witness.py`).
-8 tests need `jsonschema`; without it, they are skipped: `236 passed, 8 skipped`.
+Expected result: `264 passed`: 40 tests of the prototype and 224 of the witness tool (`witness/test_witness.py`).
+8 tests need `jsonschema`; without it, they are skipped: `256 passed, 8 skipped`.
+The prototype needs a `cryptography` package that has ML-DSA; the witness tool with an Ed25519 key does not (see `witness/README.md`).
 
 The tests cover: the CRC-16/X.25 (cyclic redundancy check) check value; AX.25 address encoding;
 every algorithm in both modes; altered, injected and reordered frames;
@@ -128,7 +143,7 @@ An LMS key of height 10 has 1024 one-time keys, so it can sign 1024 batches.
 It describes a record of one satellite pass, written and signed by the ground station owner with the owner's own key.
 `docs/witness-record.example.json` is sample data, not a real station or key; remove its `_note` field before validating.
 
-Witness tool 0.1 is in `witness/`: it makes a key, builds a record of one observation from SatNOGS (Satellite Networked Open Ground Station) observation metadata and the station's files, signs it, and checks a record offline. It runs beside the station software and changes nothing in it; nothing is uploaded anywhere. See `witness/README.md`.
+Witness tool 0.2 is in `witness/`: it makes a key, builds a record of one observation from SatNOGS observation metadata and the station's files, signs it, and checks a record offline. With an Ed25519 key it needs only the system's own `cryptography` package. It runs beside the station software and changes nothing in it; nothing is uploaded anywhere. See `witness/README.md`.
 
 ## Known limits
 
@@ -156,7 +171,7 @@ The plans below depend on funding. None of this exists yet.
 - A frame-format specification: signed bytes, signing time, salted 24-byte digests, repeated signature frames, one fingerprint format.
 - The two-level LMS key, with its lower level only in memory.
 - The signing time of the satellite in the signed data, so that the verifier can report "fresh", "stale" or "time not checked".
-- The witness tool after version 0.1: taking decoded frames from a packet-radio modem over KISS (the simple protocol between a computer and a terminal node controller, or TNC) or over the network (TCP or UDP, the Transmission Control Protocol or the User Datagram Protocol), and running unattended beside both versions of the SatNOGS client in use, 1.x and 2.x.
+- The witness tool after version 0.2: taking decoded frames from a packet-radio modem over KISS (the simple protocol between a computer and a terminal node controller, or TNC) or over the network (TCP or UDP, the Transmission Control Protocol or the User Datagram Protocol), and running unattended beside both versions of the SatNOGS client in use, 1.x and 2.x.
 - Ground-to-ground tests on air by a licensed radio amateur, on the 2 m and 70 cm bands, at 1200 and 9600 bit/s.
 - Sign and check times measured on a Raspberry Pi.
 

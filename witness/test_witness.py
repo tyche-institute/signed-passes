@@ -1,4 +1,8 @@
-"""Tests for witness tool 0.1. Run: python3 -I -B -m pytest -q -p no:cacheprovider (from this folder)."""
+"""Tests for witness tool 0.2. Run: python3 -I -B -m pytest -q -p no:cacheprovider (from this folder).
+
+With a cryptography package that has no ML-DSA (many systems' own package),
+the tests that need ML-DSA are skipped and the rest must pass.
+"""
 import copy
 import errno
 import hashlib
@@ -131,7 +135,9 @@ def test_keygen_prints_key_id_of_written_public_key(tmp_path, capsys):
 
 # ---------------------------------------------------------------- fixtures
 
-ALGS = list(W.ALGS)
+# Tests that sign or check with ML-DSA-65 need a cryptography package that has it.
+NEEDS_ML = pytest.mark.skipif(W.mldsa is None, reason="this Python's cryptography package has no ML-DSA")
+ALGS = [a if a == "ed25519" else pytest.param(a, marks=NEEDS_ML) for a in W.ALGS]
 
 
 @pytest.fixture
@@ -309,6 +315,7 @@ def test_wrong_key(files, alg, capsys):
     assert W.verify_record(json.dumps(r).encode(), alg, opk, SCHEMA) == (W.EXIT_SIGNATURE, "signature invalid")
 
 
+@NEEDS_ML
 def test_hybrid_cannot_be_downgraded_to_ed25519(files):
     priv, pub = make_keys(files, "hybrid-ed25519-ml-dsa-65")
     r = json.loads(make_record(files, priv).read_text())
@@ -602,8 +609,9 @@ def test_small_order_list_is_exactly_the_points_of_order_dividing_8():
 
 @pytest.mark.parametrize("encoding", SMALL_ORDER_ENCODINGS, ids=lambda b: b.hex()[:8] + b.hex()[-2:])
 def test_small_order_ed25519_keys_are_refused(encoding, tmp_path):
-    ml = W.PrivateKey("ml-dsa-65", ml_seed=bytes(32))
-    for alg, pk in (("ed25519", encoding), ("hybrid-ed25519-ml-dsa-65", encoding + ml.public_bytes())):
+    # Only the length of the ML-DSA half is looked at here, so any 1,952 bytes do where ML-DSA is missing.
+    ml_pub = W.PrivateKey("ml-dsa-65", ml_seed=bytes(32)).public_bytes() if W.mldsa is not None else bytes(W.ML_PUB)
+    for alg, pk in (("ed25519", encoding), ("hybrid-ed25519-ml-dsa-65", encoding + ml_pub)):
         assert W.weak_public_key(alg, pk) == "Ed25519 public key of small order"
         p = tmp_path / f"{alg}.pub"
         p.write_text(json.dumps({"witness_public_key": "0.1", "alg": alg, "key_id": W.key_id(pk),
@@ -615,9 +623,13 @@ def test_small_order_ed25519_keys_are_refused(encoding, tmp_path):
 def test_small_order_key_forgery_is_refused(files, capsys):
     pk = bytes([1]) + bytes(31)  # the identity point: R = identity, S = 0 verifies for every message
     assert not W.verify_signature("ed25519", pk, b"any record", pk + bytes(32))
-    ml = W.PrivateKey("ml-dsa-65", ml_seed=bytes(32))  # a real ML-DSA-65 signature does not rescue the hybrid
-    assert not W.verify_signature("hybrid-ed25519-ml-dsa-65", pk + ml.public_bytes(), b"any record",
-                                  pk + bytes(32) + ml.sign(b"any record"))
+    if W.mldsa is not None:
+        ml = W.PrivateKey("ml-dsa-65", ml_seed=bytes(32))  # a real ML-DSA-65 signature does not rescue the hybrid
+        assert not W.verify_signature("hybrid-ed25519-ml-dsa-65", pk + ml.public_bytes(), b"any record",
+                                      pk + bytes(32) + ml.sign(b"any record"))
+    # the same without ML-DSA: the weak Ed25519 half makes it invalid before ML-DSA is needed
+    assert not W.verify_signature("hybrid-ed25519-ml-dsa-65", pk + bytes(W.ML_PUB), b"any record",
+                                  pk + bytes(32) + bytes(W.ML_SIG))
     priv, _ = make_keys(files, "ed25519")
     r = json.loads(make_record(files, priv).read_text())
     r["station"] = {"id": "4242", "grid": "KO29hk", "callsign": "ES0FAKE"}
@@ -633,10 +645,11 @@ def test_small_order_key_forgery_is_refused(files, capsys):
 def test_honest_keys_are_not_called_weak():
     for _ in range(1000):
         assert W.weak_public_key("ed25519", W.PrivateKey.generate("ed25519").public_bytes()) is None
-    for alg in ("ml-dsa-65", "hybrid-ed25519-ml-dsa-65"):
+    for alg in ("ml-dsa-65", "hybrid-ed25519-ml-dsa-65") if W.mldsa is not None else ():
         assert W.weak_public_key(alg, W.PrivateKey.generate(alg).public_bytes()) is None
 
 
+@NEEDS_ML
 def test_hybrid_halves_are_ordinary_signatures(files):
     # The README states this: a hybrid record can be cut into 2 valid single-algorithm records,
     # so a record counts as hybrid only when it is checked with the hybrid public key file.
@@ -833,6 +846,7 @@ def test_malformed_private_key_file_is_a_usage_error(files, capsys):
     assert code == W.EXIT_USAGE
 
 
+@NEEDS_ML
 def test_openssl_without_ml_dsa_gives_exit_2(files, monkeypatch, capsys):
     priv, pub = make_keys(files, "ml-dsa-65")
     rec = make_record(files, priv)
@@ -870,13 +884,291 @@ def run_isolated(code: str, *paths) -> subprocess.CompletedProcess:
     return subprocess.run([sys.executable, "-I", "-B", "-c", prog], capture_output=True, text=True, timeout=120)
 
 
-def test_cryptography_without_ml_dsa_gives_1_line_and_exit_2():
-    p = run_isolated("sys.modules['cryptography.hazmat.primitives.asymmetric.mldsa'] = None; import witness")
+def test_no_cryptography_package_gives_1_line_and_exit_2():
+    p = run_isolated("sys.modules['cryptography'] = None; import witness")
     assert (p.returncode, p.stderr) == (W.EXIT_USAGE, "")
     # No pip command in the message: on Debian 12, Ubuntu 24.04 and their derivatives pip refuses a system-wide
-    # install (PEP 668); the README installs into a virtual environment.
-    assert p.stdout == ("error: witness tool needs the cryptography package, version 51 or later; "
-                        "install requirements.txt in a virtual environment (see README.md)\n")
+    # install (PEP 668). The system package is enough for Ed25519.
+    assert p.stdout == ("error: witness tool needs the Python package cryptography; on Debian, Ubuntu and Raspberry Pi OS "
+                        "install it with: sudo apt install python3-cryptography (see README.md)\n")
+
+
+# ---------------------------------------------------------------- a cryptography package without ML-DSA
+# (many systems' own package): Ed25519 works, and an ML-DSA signature is never judged
+
+# How the module is hidden: newer cryptography packages import mldsa for their own use, so it is hidden
+# only after the package has loaded; then the tool's own import of it fails, as it does with an older package.
+# This hides the module only. It does not stand in for an old package's Ed25519 calls: those are tested
+# by running these tests with old packages (see .github/workflows/tests.yml).
+HIDE_ML = ("import cryptography.hazmat.primitives.serialization, cryptography.hazmat.primitives.asymmetric as _a; "
+           "sys.modules['cryptography.hazmat.primitives.asymmetric.mldsa'] = None; _a.__dict__.pop('mldsa', None); "
+           "import witness; ")
+NO_ML_LINE = "error: " + W.NO_ML_DSA + "\n"
+
+
+def run_without_ml(args, *paths) -> subprocess.CompletedProcess:
+    """witness.main(args) in a new interpreter whose cryptography package has no mldsa module."""
+    return run_isolated(HIDE_ML + f"assert witness.mldsa is None; sys.exit(witness.main({[*map(str, args)]!r}))", *paths)
+
+
+def test_without_ml_dsa_the_published_demo_verifies():
+    p = run_without_ml(["verify", os.path.join(HERE, "demo", "synthetic-demo.json"),
+                        "--public-key", os.path.join(HERE, "demo", "demo-public-key.json"),
+                        "--waterfall", os.path.join(HERE, "demo", "synthetic-waterfall.png"),
+                        "--metadata", os.path.join(HERE, "demo", "synthetic-observation.json")])
+    assert (p.returncode, p.stderr) == (W.EXIT_VALID, "")
+    assert p.stdout.startswith("valid: ed25519 signature by key ")
+
+
+def test_without_ml_dsa_an_ed25519_owner_can_do_everything(files, capsys):
+    priv, pub, rec = files / "o.key", files / "o.pub", files / "o.json"
+    p = run_without_ml(["keygen", "--private", priv, "--public", pub])
+    assert (p.returncode, p.stderr) == (W.EXIT_VALID, "") and p.stdout.startswith("key id ")
+    p = run_without_ml(["make", "--key", priv, "--metadata", files / "meta.json", "--waterfall", files / "wf.png",
+                        "--frames", files / "frames.txt", "--crc-ok", "2", "--station-id", "4242",
+                        "--grid", "KO29hk", "--clock-source", "ntp", "--out", rec])
+    assert (p.returncode, p.stderr) == (W.EXIT_VALID, "")
+    p = run_without_ml(["verify", rec, "--public-key", pub, "--waterfall", files / "wf.png",
+                        "--frames", files / "frames.txt", "--metadata", files / "meta.json"])
+    assert (p.returncode, p.stderr) == (W.EXIT_VALID, "") and p.stdout.startswith("valid: ed25519 signature")
+    # the same record and key, checked by this interpreter (with ML-DSA where the package has it)
+    assert verify(files, rec, str(pub)) == W.EXIT_VALID
+    # and the other way round: made here, checked there
+    here_priv, here_pub = make_keys(files, "ed25519", name="here")
+    here_rec = make_record(files, here_priv, out="here.json")
+    p = run_without_ml(["verify", here_rec, "--public-key", here_pub, *all_files(files)])
+    assert (p.returncode, p.stderr) == (W.EXIT_VALID, "")
+
+
+@pytest.mark.parametrize("alg", ["ml-dsa-65", "hybrid-ed25519-ml-dsa-65"])
+def test_without_ml_dsa_keygen_of_such_a_key_is_refused_in_1_line(tmp_path, alg):
+    p = run_without_ml(["keygen", "--alg", alg, "--private", tmp_path / "k.key", "--public", tmp_path / "k.pub"])
+    assert (p.returncode, p.stdout, p.stderr) == (W.EXIT_USAGE, NO_ML_LINE, "")
+    assert list(tmp_path.iterdir()) == []
+
+
+def record_with_unchecked_ml_dsa(files, alg, *, break_ed25519=False):
+    """A schema-valid record whose ML-DSA part is random bytes of the right length, and its public key file.
+    The Ed25519 half of the hybrid one is a real signature of the record (unless break_ed25519).
+    No ML-DSA is needed to build it."""
+    ed_priv, ed_pub = make_keys(files, "ed25519", name=f"half-{alg}-{break_ed25519}")
+    r = json.loads(make_record(files, ed_priv, out=f"base-{alg}-{break_ed25519}.json").read_text())
+    ed_pk, ed_sig = W.read_public_key(ed_pub)[1], W.unb64u(r["signature"]["value"])
+    if break_ed25519:
+        ed_sig = bytes([ed_sig[0] ^ 1]) + ed_sig[1:]
+    ml_pk, ml_sig = os.urandom(W.ML_PUB), os.urandom(W.ML_SIG)
+    pk, sig = (ml_pk, ml_sig) if alg == "ml-dsa-65" else (ed_pk + ml_pk, ed_sig + ml_sig)
+    r["signature"] = {"alg": alg, "key_id": W.key_id(pk), "value": W.b64u(sig)}
+    rec, pub = files / f"unchecked-{alg}-{break_ed25519}.json", files / f"unchecked-{alg}-{break_ed25519}.pub"
+    rec.write_text(json.dumps(r))
+    pub.write_text(json.dumps({"witness_public_key": "0.1", "alg": alg, "key_id": W.key_id(pk),
+                               "public_key": W.b64u(pk)}))
+    return rec, pub, r
+
+
+@pytest.mark.parametrize("alg", ["ml-dsa-65", "hybrid-ed25519-ml-dsa-65"])
+def test_without_ml_dsa_a_record_that_needs_it_is_neither_valid_nor_invalid(files, alg, capsys):
+    rec, pub, _ = record_with_unchecked_ml_dsa(files, alg)
+    p = run_without_ml(["verify", rec, "--public-key", pub])
+    assert (p.returncode, p.stdout, p.stderr) == (W.EXIT_USAGE, NO_ML_LINE, "")
+    # With ML-DSA the same record is judged: its ML-DSA part is random bytes, so it is invalid.
+    capsys.readouterr()
+    code = W.main(["verify", str(rec), "--public-key", str(pub)])
+    want = (W.EXIT_SIGNATURE, "signature invalid\n") if W.mldsa is not None else (W.EXIT_USAGE, NO_ML_LINE)
+    assert (code, capsys.readouterr().out) == want
+
+
+def test_without_ml_dsa_a_hybrid_record_with_a_bad_ed25519_half_is_invalid(files):
+    rec, pub, _ = record_with_unchecked_ml_dsa(files, "hybrid-ed25519-ml-dsa-65", break_ed25519=True)
+    p = run_without_ml(["verify", rec, "--public-key", pub])
+    assert (p.returncode, p.stdout, p.stderr) == (W.EXIT_SIGNATURE, "signature invalid\n", "")
+
+
+@pytest.mark.parametrize("alg", ["ml-dsa-65", "hybrid-ed25519-ml-dsa-65"])
+def test_without_ml_dsa_a_signature_of_the_wrong_length_is_invalid(files, alg):
+    rec, pub, r = record_with_unchecked_ml_dsa(files, alg)
+    r["signature"]["value"] = W.b64u(W.unb64u(r["signature"]["value"])[:-1])
+    rec.write_text(json.dumps(r))
+    p = run_without_ml(["verify", rec, "--public-key", pub])
+    assert (p.returncode, p.stdout, p.stderr) == (W.EXIT_SIGNATURE, "signature invalid\n", "")
+
+
+@NEEDS_ML
+@pytest.mark.parametrize("alg", ["ml-dsa-65", "hybrid-ed25519-ml-dsa-65"])
+def test_without_ml_dsa_real_records_and_keys_of_that_kind_are_refused_in_1_line(files, alg):
+    priv, pub = make_keys(files, alg)
+    rec = make_record(files, priv)
+    p = run_without_ml(["verify", rec, "--public-key", pub, *all_files(files)])
+    assert (p.returncode, p.stdout, p.stderr) == (W.EXIT_USAGE, NO_ML_LINE, "")
+    p = run_without_ml(["make", "--key", priv, "--metadata", files / "meta.json", "--waterfall", files / "wf.png",
+                        "--no-frames", "--station-id", "4242", "--grid", "KO29", "--clock-source", "ntp",
+                        "--out", files / "x.json"])
+    assert (p.returncode, p.stdout, p.stderr) == (W.EXIT_USAGE, NO_ML_LINE, "")
+    assert not (files / "x.json").exists()
+
+
+def test_private_key_with_material_for_another_algorithm_is_refused_before_ml_dsa_is_needed(monkeypatch):
+    monkeypatch.setattr(W, "mldsa", None)  # so that the order of the 2 checks shows on every Python
+    with pytest.raises(W.WitnessError, match="key material does not match algorithm ed25519"):
+        W.PrivateKey("ed25519", ed_seed=bytes(32), ml_seed=bytes(32))
+    with pytest.raises(W.WitnessError, match="key material does not match algorithm ml-dsa-65"):
+        W.PrivateKey("ml-dsa-65", ed_seed=bytes(32))
+    with pytest.raises(W.WitnessError, match="ML-DSA-65 cannot be used or checked here"):
+        W.PrivateKey("ml-dsa-65", ml_seed=bytes(32))
+
+
+# RFC 8032 section 7.1, TEST 1: the same answer from every version of the cryptography package.
+RFC8032_SEED = bytes.fromhex("9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60")
+RFC8032_PUBLIC = bytes.fromhex("d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a")
+RFC8032_SIGNATURE = bytes.fromhex("e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e06522490155"
+                                  "5fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b")
+
+
+def test_ed25519_known_answer_rfc8032():
+    key = W.PrivateKey("ed25519", ed_seed=RFC8032_SEED)
+    assert key.public_bytes() == RFC8032_PUBLIC
+    assert key.sign(b"") == RFC8032_SIGNATURE  # Ed25519 signatures are deterministic
+    assert W.unb64u(key.to_json()["ed25519_seed"]) == RFC8032_SEED
+    assert W.verify_signature("ed25519", RFC8032_PUBLIC, b"", RFC8032_SIGNATURE)
+    assert not W.verify_signature("ed25519", RFC8032_PUBLIC, b"x", RFC8032_SIGNATURE)
+
+
+def test_tool_is_0_2_and_files_stay_format_0_1(files):
+    # Tool 0.2 reads and writes the files of tool 0.1: the record format and the key files did not change.
+    assert (W.VERSION, W.FORMAT) == ("0.2", "0.1")
+    priv, pub = make_keys(files, "ed25519")
+    rec = make_record(files, priv)
+    assert json.loads(open(priv).read())["witness_private_key"] == "0.1"
+    assert json.loads(open(pub).read())["witness_public_key"] == "0.1"
+    assert json.loads(rec.read_text())["v"] == "0.1"
+    # There is no key file format "0.2": such a file is refused, not guessed at.
+    for path, member in ((priv, "witness_private_key"), (pub, "witness_public_key")):
+        d = json.loads(open(path).read())
+        d[member] = "0.2"
+        other = files / ("other-" + os.path.basename(path))
+        other.write_text(json.dumps(d))
+        os.chmod(other, 0o600)
+        with pytest.raises(W.WitnessError, match=r"is not a witness tool (private|public) key file \(format 0\.1\)"):
+            (W.read_private_key if member == "witness_private_key" else W.read_public_key)(str(other))
+
+
+@pytest.mark.skipif(os.name == "nt", reason="a POSIX shell script")
+def test_self_check_script_ends_with_round_trip_ok():
+    p = subprocess.run(["sh", "self-check.sh", sys.executable], cwd=HERE, capture_output=True, text=True, timeout=120)
+    assert (p.returncode, p.stderr) == (0, "")
+    lines = p.stdout.splitlines()
+    assert lines[-1] == "round trip ok"
+    assert lines[-3:-1] == ["signature invalid", lines[-2]] and lines[-2].startswith("signature invalid: record names key ")
+
+
+MADE_BY_0_1 = os.path.join(HERE, "testdata", "made-by-0.1")
+
+
+def test_files_made_by_tool_0_1_still_verify(capsys):
+    demo = os.path.join(HERE, "demo")
+    extra = ["--waterfall", os.path.join(demo, "synthetic-waterfall.png"),
+             "--metadata", os.path.join(demo, "synthetic-observation.json")]
+    capsys.readouterr()
+    code = W.main(["verify", os.path.join(MADE_BY_0_1, "ed25519-record.json"),
+                   "--public-key", os.path.join(MADE_BY_0_1, "ed25519-public-key.json"), *extra])
+    assert code == W.EXIT_VALID and capsys.readouterr().out.startswith("valid: ed25519 signature by key ")
+    code = W.main(["verify", os.path.join(MADE_BY_0_1, "hybrid-record.json"),
+                   "--public-key", os.path.join(MADE_BY_0_1, "hybrid-public-key.json"), *extra])
+    out = capsys.readouterr().out
+    if W.mldsa is not None:
+        assert code == W.EXIT_VALID and out.startswith("valid: hybrid-ed25519-ml-dsa-65 signature by key ")
+    else:  # not judged where ML-DSA is missing
+        assert (code, out) == (W.EXIT_USAGE, NO_ML_LINE)
+
+
+def version_line(capsys) -> str:
+    capsys.readouterr()
+    with pytest.raises(SystemExit) as e:
+        W.main(["--version"])
+    assert e.value.code == 0
+    return capsys.readouterr().out
+
+
+def test_version_says_what_this_python_can_really_sign(monkeypatch, capsys):
+    # Found by making a key, not by looking at a module name.
+    can = W.can_sign()
+    assert can["ed25519"] == "yes"
+    assert can["ml-dsa-65"] == ("yes" if W.mldsa is not None
+                                else "no (this cryptography package has no ML-DSA; see README.md)")
+    assert version_line(capsys) == (f"witness tool 0.2; record format DRAFT 0.1; Ed25519: {can['ed25519']}; "
+                                    f"ML-DSA-65: {can['ml-dsa-65']}\n")
+
+    def unsupported(*args, **kwargs):  # as cryptography does when its OpenSSL lacks the algorithm
+        raise W.UnsupportedAlgorithm("not supported by this backend")
+    with monkeypatch.context() as m:
+        m.setattr(W.ed25519.Ed25519PrivateKey, "from_private_bytes", unsupported)
+        assert W.can_sign()["ed25519"] == "no (the OpenSSL of this cryptography package has no Ed25519)"
+
+    def broken(*args, **kwargs):  # anything unexpected: still 1 line and exit code 0, never a traceback
+        raise RuntimeError("broken")
+    with monkeypatch.context() as m:
+        m.setattr(W.ed25519.Ed25519PrivateKey, "from_private_bytes", broken)
+        assert version_line(capsys).startswith("witness tool 0.2; record format DRAFT 0.1; Ed25519: no (RuntimeError); ")
+    with monkeypatch.context() as m:
+        m.setattr(W, "mldsa", None)
+        assert version_line(capsys).endswith("ML-DSA-65: no (this cryptography package has no ML-DSA; see README.md)\n")
+
+
+@NEEDS_ML
+def test_version_says_no_when_the_module_is_there_but_openssl_has_no_ml_dsa(monkeypatch, capsys):
+    def unsupported(*args, **kwargs):
+        raise W.UnsupportedAlgorithm("ML-DSA-65 is not supported by this backend.")
+    monkeypatch.setattr(W.mldsa.MLDSA65PrivateKey, "from_seed_bytes", unsupported)
+    assert version_line(capsys).endswith("; Ed25519: yes; ML-DSA-65: no (the OpenSSL of this cryptography package "
+                                         "has no ML-DSA; see README.md)\n")
+
+    def broken(*args, **kwargs):
+        raise RuntimeError("broken")
+    monkeypatch.setattr(W.mldsa.MLDSA65PrivateKey, "from_seed_bytes", broken)
+    assert version_line(capsys).endswith("; Ed25519: yes; ML-DSA-65: no (RuntimeError)\n")
+
+
+# ---------------------------------------------------------------- integers of any length, on every Python
+
+def test_integer_length_limit_is_the_same_on_every_python():
+    assert W.parse_json(b'{"a": ' + b"1" * 4300 + b"}")["a"] == int("1" * 4300)
+    assert W.parse_json(b'{"a": -' + b"1" * 4300 + b"}")["a"] == -int("1" * 4300)
+    for text in (b"1" * 4301, b"-" + b"1" * 4301, b"9" * 1_000_000):  # refused before any conversion
+        with pytest.raises(W.JcsError, match="an integer of more than 4300 digits"):
+            W.parse_json(b'{"a": ' + text + b"}")
+    # digits inside a string are text, not an integer
+    assert W.parse_json(b'{"a": "' + b"1" * 5000 + b'"}')["a"] == "1" * 5000
+
+
+def test_make_write_error_leaves_no_record_behind(files, monkeypatch, capsys):
+    priv, _ = make_keys(files, "ed25519")
+    out = files / "x.json"
+    real_open = open
+
+    class FullDisk:
+        def __init__(self, f):
+            self.f = f
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            self.f.close()
+
+        def write(self, text):
+            self.f.write(text[:10])  # a part of the record is on the disk when the write fails
+            self.f.flush()
+            raise OSError(errno.ENOSPC, "No space left on device")
+
+    def open_out(path, mode="r", *args, **kwargs):
+        f = real_open(path, mode, *args, **kwargs)
+        return FullDisk(f) if os.fspath(path) == str(out) and "x" in mode else f
+    monkeypatch.setattr(W, "open", open_out, raising=False)
+    code, msg = run_main(capsys, ["make", "--key", priv, "--metadata", str(files / "meta.json"),
+                                  "--waterfall", str(files / "wf.png"), "--no-frames", "--station-id", "4242",
+                                  "--grid", "KO29", "--clock-source", "ntp", "--out", str(out)])
+    assert code == W.EXIT_USAGE and "No space left" in msg
+    assert not out.exists()
 
 
 def test_jsonschema_older_than_4_falls_back_to_the_builtin_check(tmp_path):
@@ -965,8 +1257,8 @@ def test_keygen_completes_short_writes(tmp_path, monkeypatch):
     real_write = os.write
     with monkeypatch.context() as m:
         m.setattr(W.os, "write", lambda fd, data: real_write(fd, bytes(data[:10])))  # 10 bytes per call
-        assert W.main(["keygen", "--alg", "hybrid-ed25519-ml-dsa-65", "--private", str(priv),
-                       "--public", str(pub)]) == W.EXIT_VALID
+        alg = "hybrid-ed25519-ml-dsa-65" if W.mldsa is not None else "ed25519"  # the longest key file there is
+        assert W.main(["keygen", "--alg", alg, "--private", str(priv), "--public", str(pub)]) == W.EXIT_VALID
     assert W.read_private_key(str(priv)).public_bytes() == W.read_public_key(str(pub))[1]
 
 

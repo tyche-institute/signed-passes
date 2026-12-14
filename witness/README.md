@@ -1,4 +1,4 @@
-# Signed Passes, witness tool 0.1
+# Signed Passes, witness tool 0.2
 
 A small command-line tool for owners of SatNOGS ground stations.
 SatNOGS (Satellite Networked Open Ground Station) is an open network of amateur satellite ground stations.
@@ -10,6 +10,35 @@ The tool does 3 things:
 - `verify` checks such a record. It works offline. Anyone can run it.
 
 The record format is the draft schema `../docs/witness-record.schema.json` (DRAFT 0.1).
+
+## Try it in 2 minutes
+
+On Linux, with Python 3.9.2 or later and the system's own `cryptography` package.
+On Debian, Ubuntu and Raspberry Pi OS, install what is missing with `sudo apt install git python3-cryptography`.
+Nothing is installed with pip:
+
+    git clone https://github.com/tyche-institute/signed-passes
+    cd signed-passes/witness
+    python3 witness.py verify --public-key demo/demo-public-key.json \
+        --waterfall demo/synthetic-waterfall.png --metadata demo/synthetic-observation.json \
+        demo/synthetic-demo.json
+
+It prints a line that starts with `valid: ed25519 signature by key 2df0db1d12602a75...` and ends with exit code 0.
+The demonstration record is synthetic (see «Demonstration record» below).
+`python3 witness.py --version` says whether this Python can also sign and check with ML-DSA-65.
+`sh self-check.sh` makes a key and a record, checks them, and must end with `round trip ok`.
+
+## What changed in version 0.2
+
+- An Ed25519 key, the default, now works with an older `cryptography` package, such as many systems' own package.
+  Version 0.1 stopped at once there. ML-DSA-65 and hybrid keys still need a `cryptography` package that has ML-DSA.
+- Where ML-DSA is missing, `verify` never calls an ML-DSA-65 or hybrid record valid.
+  When the ML-DSA signature itself would have to be checked, it prints 1 line and ends with exit code 2.
+  It still ends with exit code 1 (invalid) when the record names another key or algorithm, when the signature has the wrong length, or when the Ed25519 half of a hybrid signature does not verify: these are decided without ML-DSA.
+- `--version` is new. It tries to make a key of each kind that the package offers, to find out what this Python can sign.
+- `make` no longer leaves a partial record file behind when writing it fails.
+- An integer of more than 4,300 digits in a key, record or metadata file is refused on every Python; older Pythons have no such limit of their own.
+- The record format and the key files are unchanged (DRAFT 0.1). Files made by version 0.1 work with version 0.2, and the other way round.
 The tool checks that the schema file is exactly that draft (by its SHA-256 digest; SHA means Secure Hash Algorithm) and refuses any other.
 
 ## What a signed record shows, and what it does not
@@ -22,7 +51,7 @@ the waterfall, audio and IQ (in-phase and quadrature) files with these digests, 
 It does not show that the signal was received on air, where the station is, or that the station clock was right.
 The times in the record are `start` and `end` from the SatNOGS network metadata, copied unchanged: the observation window the network scheduled.
 They are not read from the station's clock or from the recording.
-(The draft schema calls them the times the station reports; in version 0.1 they are the scheduled times.)
+(The draft schema calls them the times the station reports; in this version they are the scheduled times.)
 The owner states the clock source; the tool cannot check it.
 Who holds a key is a separate question. The verifier must get the owner's public key by a route they trust.
 
@@ -35,10 +64,14 @@ A `hybrid-ed25519-ml-dsa-65` record also needs a real Ed25519 signature.
 
 ## Try it as a station owner, in 5 steps
 
-You need Python 3.9.2 or later and the `cryptography` package, version 51.0.0 or later (tested with Python 3.12.3 and `cryptography` 51.0.0).
-The `python3-cryptography` package of Debian and Raspberry Pi OS is older and has no ML-DSA.
-With it the tool stops at once, even for an Ed25519 key: it prints 1 line and exits with code 2.
-Install the requirements in a virtual environment, from the repository root:
+You need Python 3.9.2 or later and the `cryptography` package.
+
+For an Ed25519 key, the default, the system's own package is enough (on Debian, Ubuntu and Raspberry Pi OS: `python3-cryptography`).
+No virtual environment and no pip are needed: go to this folder, `witness/`, and start at step 1.
+
+For an ML-DSA-65 or hybrid key you need a `cryptography` package that has ML-DSA; system packages are often older and have none (`python3 witness.py --version` tells).
+`requirements.txt` asks for version 51.0.0 or later, the version the tests use.
+Install it in a virtual environment, from the repository root:
 
 ```
 python3 -m venv .venv
@@ -48,6 +81,11 @@ cd witness
 ```
 
 On Windows, run `.venv\Scripts\activate` instead of the second line; only `verify` works there.
+
+On 32-bit Raspberry Pi OS, pip may have to build `cryptography` from source; this has not been tried.
+
+`python3 witness.py --version` shows what this Python can sign.
+Without ML-DSA, `keygen` of an ML-DSA-65 or hybrid key, `make` with such a key, and `verify` of such a record whose ML-DSA signature has to be checked print 1 line and end with exit code 2.
 
 `jsonschema` (version 4 or later) is used for the schema check if it is installed.
 Without it, or with an older version, a small built-in check of the same schema is used.
@@ -101,6 +139,7 @@ Run the commands below in this folder, `witness/`.
 
 Exit code 1 means only that the signature does not verify under the given key.
 This includes a signature value of the wrong length, and an Ed25519 public key that is not a point on the curve.
+A signature that this Python cannot check, because its `cryptography` package has no ML-DSA, gives 2, never 1 and never 0.
 Other bad input never gives 1: a malformed record gives 3; a malformed key or metadata file gives 2.
 Key, record and metadata files larger than 16 MiB (mebibytes), that is 16,777,216 bytes, are refused with 2.
 
@@ -192,13 +231,13 @@ Check it from this folder:
 
 We do not publish records of real stations without their owners' consent.
 
-## Limits of version 0.1
+## Limits of version 0.2
 
 - It runs apart from the SatNOGS client: the owner points it at the files before the client deletes them.
 - Nothing is uploaded anywhere. Records stay on the station, unless the owner shares them.
 - There is no key registry, no time stamp and no revocation. Tyche Institute holds no key.
 - Frames are given as hex text, 1 per line; SatNOGS decoded-data files must be converted to that first.
-- It checks no frame CRCs and no signed frames, and fits no Doppler curve: version 0.1 records what the owner states.
+- It checks no frame CRCs and no signed frames, and fits no Doppler curve: this version records what the owner states.
 - `keygen` and `make` need Linux, macOS or another POSIX (Portable Operating System Interface) system. On Windows, Python shows every file as readable by others, because Windows access rights are invisible to it, so the tool cannot check that the private key file is private; `keygen` and `make` stop there with a 1-line error. `verify` runs on any system with Python and `cryptography`.
 - The record format is a draft. It has not been agreed with the SatNOGS project or anyone else.
 - The code has not had an outside review.
@@ -206,14 +245,21 @@ We do not publish records of real stations without their owners' consent.
 ## Run the tests
 
 Tested with Python 3.12.3, `cryptography` 51.0.0, `jsonschema` 4.26.0 and `pytest` 9.1.1 on Linux.
+Without ML-DSA, the tests have passed with Python 3.11 and `cryptography` 46.0.5, and with Python 3.12 and the system package of Ubuntu 24.04 (`cryptography` 41.0.7).
+The CI workflow (`../.github/workflows/tests.yml`) also runs them with `cryptography` 38.0.4 and 43.0.0, and runs a command-line round trip with Python 3.9 and `cryptography` 3.3.2; see its latest results.
 Run in this folder (`witness/`):
 
 ```
 python3 -I -B -m pytest -q -p no:cacheprovider
 ```
 
-Expected result: `204 passed`. Without `jsonschema`: `197 passed, 7 skipped` (the built-in schema check is tested either way).
-From the repository root, the same command also runs the 40 tests of the prototype: `244 passed` (`236 passed, 8 skipped` without `jsonschema`).
+Expected result: `224 passed`. Without `jsonschema`: `217 passed, 7 skipped` (the built-in schema check is tested either way).
+With a `cryptography` package that has no ML-DSA: `208 passed, 16 skipped`; without `jsonschema` 4 as well: `201 passed, 23 skipped`.
+pytest can come from the system package (`python3-pytest`).
+From the repository root, the same command also runs the 40 tests of the prototype: `264 passed` (`256 passed, 8 skipped` without `jsonschema`).
+The prototype needs ML-DSA: without it, run the tests in this folder only, because from the repository root the run stops when it loads the prototype's tests.
+
+Without pytest, `sh self-check.sh` runs a command-line round trip with an Ed25519 key: the demonstration record, a record made by version 0.1, a new key and record, a changed record and another owner's key. It must end with `round trip ok`.
 
 ## Licence
 

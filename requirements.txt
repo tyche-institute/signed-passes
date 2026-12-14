@@ -1,3 +1,5 @@
-# Runtime: ML-DSA support (cryptography.hazmat.primitives.asymmetric.mldsa).
-# Tested with cryptography 51.0.0; older versions were not tested.
+# Runtime, full set: ML-DSA support (cryptography.hazmat.primitives.asymmetric.mldsa), needed by the prototype
+# and by ML-DSA-65 and hybrid keys of the witness tool. Tested with cryptography 51.0.0.
+# On Linux, the witness tool with an Ed25519 key needs no pip install: the system's own cryptography package
+# is enough (see witness/README.md).
 cryptography>=51.0.0
