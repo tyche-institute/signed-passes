@@ -1,4 +1,4 @@
-"""Signed Passes, witness tool 0.1: a station owner signs a record of one SatNOGS observation.
+"""Signed Passes, witness tool 0.2: a station owner signs a record of one SatNOGS observation.
 
 Commands
 --------
@@ -11,6 +11,9 @@ verify   check a record: schema, signature, and (if the files are given) every d
 The record format is fixed by ../docs/witness-record.schema.json (DRAFT 0.1).
 The signature covers the JCS (RFC 8785, JSON Canonicalization Scheme) form of the record
 without its "signature" member. JCS is implemented below (`jcs`).
+
+Ed25519 keys work with the system's own cryptography package, even an old one.
+ML-DSA-65 keys need a cryptography package that has ML-DSA (requirements.txt).
 
 No network access. Nothing is uploaded. Tyche Institute holds no key.
 """
@@ -30,11 +33,17 @@ from datetime import datetime, timedelta, timezone
 
 try:
     from cryptography.exceptions import InvalidSignature, UnsupportedAlgorithm
-    from cryptography.hazmat.primitives.asymmetric import ed25519, mldsa
-except ImportError:  # no cryptography, or one without the mldsa module (the tool is tested with 51.0.0)
-    print("error: witness tool needs the cryptography package, version 51 or later; "
-          "install requirements.txt in a virtual environment (see README.md)")
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import ed25519
+except ImportError:  # no cryptography package, or one too old to have Ed25519
+    print("error: witness tool needs the Python package cryptography; on Debian, Ubuntu and Raspberry Pi OS "
+          "install it with: sudo apt install python3-cryptography (see README.md)")
     sys.exit(2)
+
+try:  # ML-DSA is in newer cryptography packages only (the tool is tested with 51.0.0); Ed25519 does not need it
+    from cryptography.hazmat.primitives.asymmetric import mldsa
+except ImportError:
+    mldsa = None
 
 try:
     import jsonschema  # used only for validation, and only if it is installed
@@ -43,7 +52,8 @@ try:
 except ImportError:  # pragma: no cover - depends on the machine
     jsonschema = None
 
-VERSION = "0.1"
+VERSION = "0.2"  # the tool
+FORMAT = "0.1"  # the record format (DRAFT 0.1 schema) and the key files; unchanged since tool 0.1
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCHEMA_PATH = os.path.join(HERE, "..", "docs", "witness-record.schema.json")
 # The tool is written for exactly this schema file. A changed schema needs a changed tool.
@@ -170,6 +180,16 @@ def _no_constant(name):
     raise JcsError(f"{name} is not allowed in JSON")
 
 
+MAX_INT_DIGITS = 4300  # Python's own limit since 3.9.14, 3.10.7 and 3.11; applied here on every Python
+
+
+def _int_of_sane_length(text: str) -> int:
+    # Before the conversion: on a Python without the limit, a very long integer takes quadratic time.
+    if len(text.lstrip("-")) > MAX_INT_DIGITS:
+        raise JcsError(f"not accepted: an integer of more than {MAX_INT_DIGITS} digits")
+    return int(text)
+
+
 def parse_json(data: bytes):
     """Strict JSON reader: UTF-8 only, no duplicate names, no NaN/Infinity."""
     try:
@@ -177,12 +197,13 @@ def parse_json(data: bytes):
     except UnicodeDecodeError as e:
         raise JcsError(f"not UTF-8: {e}") from None
     try:
-        return json.loads(text, object_pairs_hook=_no_duplicates, parse_constant=_no_constant)
+        return json.loads(text, object_pairs_hook=_no_duplicates, parse_constant=_no_constant,
+                          parse_int=_int_of_sane_length)
     except RecursionError:
         raise JcsError("not JSON: nested too deeply") from None
     except json.JSONDecodeError as e:
         raise JcsError(f"not JSON: {e}") from None
-    except ValueError as e:  # an integer of more than 4300 digits
+    except ValueError as e:  # Python's own limit on integer length, should _int_of_sane_length ever miss a case
         raise JcsError(f"not accepted: {str(e).split(';')[0]}") from None
 
 
@@ -206,6 +227,24 @@ def read_json_file(path: str):
 ALGS = ("ed25519", "ml-dsa-65", "hybrid-ed25519-ml-dsa-65")
 ED_PUB, ED_SIG, ML_PUB, ML_SIG = 32, 64, 1952, 3309
 
+NO_ML_DSA = ("ML-DSA-65 cannot be used or checked here: this Python's cryptography package has no ML-DSA. "
+             "Install requirements.txt in a virtual environment (see README.md). Ed25519 works without it.")
+
+
+def _need_ml_dsa() -> None:
+    if mldsa is None:
+        raise WitnessError(NO_ML_DSA)
+
+
+def _ed_public_raw(key) -> bytes:
+    # The long spelling: public_bytes_raw() exists only since cryptography 40.
+    return key.public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
+
+
+def _ed_private_raw(key) -> bytes:
+    return key.private_bytes(serialization.Encoding.Raw, serialization.PrivateFormat.Raw,
+                             serialization.NoEncryption())
+
 
 def b64u(b: bytes) -> str:
     return base64.urlsafe_b64encode(b).rstrip(b"=").decode("ascii")
@@ -225,11 +264,13 @@ class PrivateKey:
         if alg not in ALGS:
             raise WitnessError(f"unknown algorithm {alg!r}")
         self.alg = alg
-        self.ed = ed25519.Ed25519PrivateKey.from_private_bytes(ed_seed) if ed_seed is not None else None
-        self.ml = mldsa.MLDSA65PrivateKey.from_seed_bytes(ml_seed) if ml_seed is not None else None
         need_ed, need_ml = alg != "ml-dsa-65", alg != "ed25519"
-        if (self.ed is not None) != need_ed or (self.ml is not None) != need_ml:
+        if (ed_seed is not None) != need_ed or (ml_seed is not None) != need_ml:
             raise WitnessError(f"key material does not match algorithm {alg}")
+        if need_ml:
+            _need_ml_dsa()
+        self.ed = ed25519.Ed25519PrivateKey.from_private_bytes(ed_seed) if need_ed else None
+        self.ml = mldsa.MLDSA65PrivateKey.from_seed_bytes(ml_seed) if need_ml else None
 
     @staticmethod
     def generate(alg: str) -> "PrivateKey":
@@ -242,7 +283,7 @@ class PrivateKey:
     def public_bytes(self) -> bytes:
         out = b""
         if self.ed is not None:
-            out += self.ed.public_key().public_bytes_raw()
+            out += _ed_public_raw(self.ed.public_key())
         if self.ml is not None:
             out += self.ml.public_key().public_bytes_raw()
         return out
@@ -256,9 +297,9 @@ class PrivateKey:
         return out
 
     def to_json(self) -> dict:
-        d = {"witness_private_key": VERSION, "alg": self.alg}
+        d = {"witness_private_key": FORMAT, "alg": self.alg}
         if self.ed is not None:
-            d["ed25519_seed"] = b64u(self.ed.private_bytes_raw())
+            d["ed25519_seed"] = b64u(_ed_private_raw(self.ed))
         if self.ml is not None:
             d["ml_dsa_65_seed"] = b64u(self.ml.private_bytes_raw())
         return d
@@ -298,6 +339,10 @@ def _pub_len(alg: str) -> int:
 
 
 def verify_signature(alg: str, public_key: bytes, msg: bytes, sig: bytes) -> bool:
+    """False: the signature is not valid.
+    A signature that this Python cannot check is never reported as invalid, and never as valid: the call raises
+    WitnessError where the cryptography package has no ML-DSA module, and UnsupportedAlgorithm where the module
+    is there but its OpenSSL has no ML-DSA."""
     try:
         if len(public_key) != _pub_len(alg) or weak_public_key(alg, public_key):
             return False
@@ -309,12 +354,14 @@ def verify_signature(alg: str, public_key: bytes, msg: bytes, sig: bytes) -> boo
         if alg == "ml-dsa-65":
             if len(sig) != ML_SIG:
                 return False
+            _need_ml_dsa()
             mldsa.MLDSA65PublicKey.from_public_bytes(public_key).verify(sig, msg)
             return True
         if alg == "hybrid-ed25519-ml-dsa-65":  # both halves must verify
             if len(sig) != ED_SIG + ML_SIG:
                 return False
             ed25519.Ed25519PublicKey.from_public_bytes(public_key[:ED_PUB]).verify(sig[:ED_SIG], msg)
+            _need_ml_dsa()  # after the Ed25519 half: a bad Ed25519 half is invalid whatever the ML-DSA half is
             mldsa.MLDSA65PublicKey.from_public_bytes(public_key[ED_PUB:]).verify(sig[ED_SIG:], msg)
             return True
     except (InvalidSignature, ValueError):
@@ -346,8 +393,8 @@ def read_private_key(path: str) -> PrivateKey:
             raise WitnessError(f"private key file {path} can be read by others "
                                f"(mode {stat.S_IMODE(st.st_mode):o}); run: chmod 600 {path}")
         d = parse_json(_read_at_most(f, path))
-    if not isinstance(d, dict) or d.get("witness_private_key") != VERSION:
-        raise WitnessError(f"{path} is not a witness tool {VERSION} private key file")
+    if not isinstance(d, dict) or d.get("witness_private_key") != FORMAT:
+        raise WitnessError(f"{path} is not a witness tool private key file (format {FORMAT})")
     ed = unb64u(d["ed25519_seed"]) if "ed25519_seed" in d else None
     ml = unb64u(d["ml_dsa_65_seed"]) if "ml_dsa_65_seed" in d else None
     return PrivateKey(d.get("alg"), ed, ml)
@@ -355,13 +402,13 @@ def read_private_key(path: str) -> PrivateKey:
 
 def public_key_json(key: PrivateKey) -> dict:
     pub = key.public_bytes()
-    return {"witness_public_key": VERSION, "alg": key.alg, "key_id": key_id(pub), "public_key": b64u(pub)}
+    return {"witness_public_key": FORMAT, "alg": key.alg, "key_id": key_id(pub), "public_key": b64u(pub)}
 
 
 def read_public_key(path: str) -> tuple[str, bytes]:
     d = read_json_file(path)
-    if not isinstance(d, dict) or d.get("witness_public_key") != VERSION or d.get("alg") not in ALGS:
-        raise WitnessError(f"{path} is not a witness tool {VERSION} public key file")
+    if not isinstance(d, dict) or d.get("witness_public_key") != FORMAT or d.get("alg") not in ALGS:
+        raise WitnessError(f"{path} is not a witness tool public key file (format {FORMAT})")
     pub = unb64u(d.get("public_key", ""))
     if len(pub) != _pub_len(d["alg"]):
         raise WitnessError(f"{path}: wrong public key length for {d['alg']}")
@@ -628,7 +675,7 @@ def unsigned_record(meta: dict, *, waterfall: str, audio: str | None, iq: str | 
     if doppler_points is not None:
         doppler["points"] = doppler_points
     return {
-        "v": VERSION,
+        "v": FORMAT,
         "observation": {"network": "satnogs", "id": m["observation.id"]},
         "station": station,
         "satellite": {"norad": m["satellite.norad"], "tle_sha256": m["satellite.tle_sha256"]},
@@ -661,7 +708,9 @@ def sign_record(unsigned: dict, key: PrivateKey, schema: dict) -> dict:
 def verify_record(record_bytes: bytes, alg: str, public_key: bytes, schema: dict, *,
                   waterfall: str | None = None, audio: str | None = None, iq: str | None = None,
                   frames: str | None = None, metadata: str | None = None) -> tuple[int, str]:
-    """Returns (exit code, one-line message)."""
+    """Returns (exit code, one-line message).
+    Raises WitnessError or UnsupportedAlgorithm when the signature needs ML-DSA and this Python has none
+    (see verify_signature); main turns both into exit code 2."""
     try:
         record = parse_json(record_bytes)
     except JcsError as e:
@@ -760,8 +809,14 @@ def _cmd_make(a) -> int:
         station_id=a.station_id, grid=a.grid, callsign=a.callsign, clock_source=a.clock_source,
         mode=a.mode, doppler_fit=a.doppler_fit, doppler_rms_hz=a.doppler_rms_hz, doppler_points=a.doppler_points)
     record = sign_record(unsigned, key, schema)
-    with open(a.out, "x", encoding="ascii") as f:
-        f.write(json.dumps(record, indent=2) + "\n")
+    text = json.dumps(record, indent=2) + "\n"
+    f = open(a.out, "x", encoding="ascii")
+    try:
+        with f:
+            f.write(text)
+    except BaseException:
+        os.unlink(a.out)  # never leave an empty or partial record behind
+        raise
     print(f"wrote {a.out}; signed with key {record['signature']['key_id']}")
     return EXIT_VALID
 
@@ -777,8 +832,43 @@ def _cmd_verify(a) -> int:
     return code
 
 
+def can_sign() -> dict:
+    """What this Python can sign and check: {"ed25519": "yes" or "no (why)", "ml-dsa-65": ...}.
+    Found by trying to make a key of each kind that the cryptography package offers. Never raises."""
+    out = {}
+    try:
+        ed25519.Ed25519PrivateKey.from_private_bytes(bytes(32))
+        out["ed25519"] = "yes"
+    except UnsupportedAlgorithm:
+        out["ed25519"] = "no (the OpenSSL of this cryptography package has no Ed25519)"
+    except Exception as e:  # --version must answer, and must never end with exit code 1 ("signature invalid")
+        out["ed25519"] = f"no ({type(e).__name__})"
+    if mldsa is None:
+        out["ml-dsa-65"] = "no (this cryptography package has no ML-DSA; see README.md)"
+    else:
+        try:
+            mldsa.MLDSA65PrivateKey.from_seed_bytes(bytes(32))
+            out["ml-dsa-65"] = "yes"
+        except UnsupportedAlgorithm:
+            out["ml-dsa-65"] = "no (the OpenSSL of this cryptography package has no ML-DSA; see README.md)"
+        except Exception as e:
+            out["ml-dsa-65"] = f"no ({type(e).__name__})"
+    return out
+
+
+class _PrintVersion(argparse.Action):
+    """1 line, never wrapped (argparse's own version action folds long lines)."""
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        can = can_sign()
+        print(f"witness tool {VERSION}; record format DRAFT {FORMAT}; "
+              f"Ed25519: {can['ed25519']}; ML-DSA-65: {can['ml-dsa-65']}")
+        parser.exit()
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="witness.py", description=f"Signed Passes witness tool {VERSION}")
+    p.add_argument("--version", action=_PrintVersion, nargs=0, help="show the version and what this Python can sign")
     p.add_argument("--schema", default=SCHEMA_PATH, help="path of the DRAFT 0.1 schema file")
     sub = p.add_subparsers(dest="cmd", required=True)
 

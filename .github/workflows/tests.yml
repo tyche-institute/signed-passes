@@ -20,3 +20,48 @@ jobs:
         run: python -m pip install -r requirements.txt pytest==9.1.1 jsonschema==4.26.0
       - name: Run tests
         run: python -I -B -m pytest -q -p no:cacheprovider
+
+  # The witness tool with an Ed25519 key must work with older cryptography packages that have no ML-DSA,
+  # such as many systems' own package. The tests that need ML-DSA are skipped here.
+  witness-without-ml-dsa:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - python: "3.11"
+            cryptography: "38.0.4"
+            cffi: "cffi<2"
+          - python: "3.12"
+            cryptography: "41.0.7"
+            cffi: "cffi<2"
+          - python: "3.13"
+            cryptography: "43.0.0"
+            cffi: "cffi<2"
+          - python: "3.11"
+            cryptography: "46.0.5"
+            cffi: "cffi"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install dependencies
+        run: python -m pip install "cryptography==${{ matrix.cryptography }}" "${{ matrix.cffi }}" pytest==9.1.1 jsonschema==4.26.0
+      - name: Run the witness tool tests
+        run: python -I -B -m pytest -q -p no:cacheprovider witness
+
+  # The oldest set: a command-line round trip with no test framework.
+  # A changed record and another owner's key must be refused, so a tool that says "valid" to everything fails here.
+  witness-round-trip-oldest:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.9"
+      - name: Install dependencies
+        run: python -m pip install "cryptography==3.3.2" "cffi<2"
+      - name: Round trip with an Ed25519 key
+        working-directory: witness
+        run: sh self-check.sh python
